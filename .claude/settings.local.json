@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest:*)",
+      "Bash(git fetch:*)",
+      "Bash(npm install --legacy-peer-deps)",
+      "Bash(python3 -m ensurepip:*)",
+      "Bash(sudo apt-get update:*)",
+      "Bash(sudo apt-get install:*)",
+      "Bash(export:*)",
+      "Bash(pip3 install:*)",
+      "Bash(timeout 10 python3 -m uvicorn:*)",
+      "Bash(curl:*)",
+      "Bash(pkill -f uvicorn:*)",
+      "Bash(python3 -c:*)",
+      "Bash(npx create-next-app@latest:*)",
+      "Bash(dir:*)",
+      "Bash(powershell.exe:*)",
+      "Bash(python:*)",
+      "Bash(pip install:*)",
+      "Bash(ls:*)"
+    ]
+  }
+}

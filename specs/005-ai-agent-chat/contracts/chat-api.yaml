@@ -1,0 +1,284 @@
+openapi: 3.0.3
+info:
+  title: Todo AI Chatbot - Chat API
+  description: |
+    Chat endpoint for AI-powered task management using OpenAI Assistants API and MCP tools.
+
+    **Authentication**: JWT Bearer token required
+
+    **User Isolation**: Each user can only access their own conversations and messages
+
+    **Stateless**: No server-side session state - all conversation state persisted in database
+  version: 1.0.0
+  contact:
+    name: Todo AI Chatbot Team
+
+servers:
+  - url: http://localhost:8000
+    description: Development server
+  - url: https://api.todochatbot.com
+    description: Production server
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/{user_id}/chat:
+    post:
+      summary: Send chat message to AI agent
+      description: |
+        Processes a user message through the AI agent and returns a response.
+        The agent can invoke MCP tools (add_task, list_tasks, complete_task, update_task, delete_task)
+        to manage tasks on behalf of the user.
+
+        **Stateless**: Each request is processed independently. Conversation state is retrieved
+        from the database and updated after processing.
+
+        **Conversation Context**: If `conversation_id` is provided, the agent will have access to
+        previous messages in that conversation. If omitted, a new conversation is created.
+      operationId: chat
+      tags:
+        - Chat
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: |
+            User ID (UUID). Must match the user ID in the JWT token.
+            This parameter is validated against the JWT claims for security.
+          example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+            examples:
+              new_conversation:
+                summary: First message in a new conversation
+                value:
+                  message: "Show me my tasks"
+              existing_conversation:
+                summary: Follow-up message in existing conversation
+                value:
+                  message: "Mark the grocery task as complete"
+                  conversation_id: "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+              create_task:
+                summary: Create a new task
+                value:
+                  message: "Add a task to buy groceries"
+      responses:
+        '200':
+          description: Successful chat response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatResponse'
+              examples:
+                simple_response:
+                  summary: Simple text response
+                  value:
+                    response: "You have 3 tasks: Buy groceries, Complete homework, Call mom"
+                    conversation_id: "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+                    tool_calls: []
+                with_tool_calls:
+                  summary: Response with tool invocations
+                  value:
+                    response: "I've created the task 'Buy groceries' for you"
+                    conversation_id: "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+                    tool_calls:
+                      - tool_call_id: "call_abc123"
+                        tool_name: "add_task"
+                        parameters:
+                          title: "Buy groceries"
+                          description: null
+                        result:
+                          success: true
+                          data:
+                            task_id: "xyz789"
+                            title: "Buy groceries"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT authentication token. Token must contain user_id in claims that matches
+        the user_id path parameter.
+
+  schemas:
+    ChatRequest:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: |
+            User message to send to the AI agent. Can be a natural language request
+            for task management (create, list, complete, update, delete tasks).
+          example: "Show me my tasks"
+        conversation_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: |
+            Optional conversation ID to continue an existing conversation.
+            If omitted, a new conversation will be created.
+          example: "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+
+    ChatResponse:
+      type: object
+      required:
+        - response
+        - conversation_id
+        - tool_calls
+      properties:
+        response:
+          type: string
+          description: |
+            AI agent's response to the user's message. This is the text that should
+            be displayed to the user. The response reflects the current state of
+            the user's tasks after any tool invocations.
+          example: "I've created the task 'Buy groceries' for you. You now have 3 tasks total."
+        conversation_id:
+          type: string
+          format: uuid
+          description: |
+            Conversation ID for this chat session. Use this ID in subsequent requests
+            to continue the conversation and maintain context.
+          example: "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+        tool_calls:
+          type: array
+          description: |
+            List of MCP tools that were invoked during this request. Empty array if no
+            tools were called (e.g., for a simple greeting or clarification question).
+          items:
+            $ref: '#/components/schemas/ToolCallInfo'
+
+    ToolCallInfo:
+      type: object
+      required:
+        - tool_call_id
+        - tool_name
+        - parameters
+        - result
+      properties:
+        tool_call_id:
+          type: string
+          description: Unique identifier for this tool call (for audit trail)
+          example: "call_abc123"
+        tool_name:
+          type: string
+          enum:
+            - add_task
+            - list_tasks
+            - complete_task
+            - update_task
+            - delete_task
+          description: Name of the MCP tool that was invoked
+        parameters:
+          type: object
+          description: Parameters that were passed to the tool (excluding user_id which is injected from JWT)
+          example:
+            title: "Buy groceries"
+            description: "Milk, eggs, bread"
+        result:
+          type: object
+          description: Result returned from the MCP tool
+          example:
+            success: true
+            data:
+              task_id: "xyz789"
+              title: "Buy groceries"
+
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code
+              example: "VALIDATION_ERROR"
+            message:
+              type: string
+              description: Human-readable error message
+              example: "Message cannot be empty"
+            details:
+              type: object
+              description: Additional error details (optional)
+              additionalProperties: true
+
+  responses:
+    Unauthorized:
+      description: Authentication failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: "UNAUTHORIZED"
+              message: "Missing or invalid JWT token"
+
+    Forbidden:
+      description: User ID mismatch
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: "FORBIDDEN"
+              message: "User ID in JWT does not match path parameter"
+
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: "VALIDATION_ERROR"
+              message: "Message is required and cannot be empty"
+              details:
+                field: "message"
+                constraint: "minLength"
+
+    InternalServerError:
+      description: Server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: "INTERNAL_ERROR"
+              message: "An unexpected error occurred. Please try again."
+
+tags:
+  - name: Chat
+    description: AI chat endpoint for task management

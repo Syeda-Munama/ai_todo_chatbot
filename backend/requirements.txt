@@ -1,0 +1,34 @@
+fastapi==0.128.4
+uvicorn[standard]==0.32.0
+sqlmodel==0.0.22
+psycopg2-binary==2.9.9
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+python-multipart==0.0.20
+python-dotenv==1.0.1
+pydantic[email]==2.10.0
+pydantic-settings==2.6.1
+slowapi==0.1.9
+uuid==1.30
+# Testing dependencies
+pytest==8.3.3
+pytest-asyncio==0.23.8
+httpx==0.27.2
+
+# MCP SDK (Model Context Protocol)
+# NOTE: Using mcp 1.26.0 (latest stable as of 2025-01-15)
+# Before upgrading, verify compatibility with all tool implementations
+# Note: mcp 1.26.0 requires starlette>=0.27, which conflicts with fastapi 0.115.0 (requires <0.39.0)
+# This is a known issue - consider upgrading fastapi or pinning starlette if needed
+mcp==1.26.0
+
+# OpenAI SDK (AI Agent & Chat Orchestration)
+# NOTE: Using openai>=1.50.0 for OpenAI Assistants API integration
+# Provides agent orchestration, thread management, and function calling
+openai>=1.50.0
+
+# Additional production-ready dependencies for MCP server
+# - No additional dependencies required beyond core stack
+# - MCP server uses stdio transport (no network libraries needed)
+# - All state management via database (no caching layer required)
